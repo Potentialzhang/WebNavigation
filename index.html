@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>我的导航</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 登录页：整站共用一个密码，不需要注册账户 -->
+  <section class="auth-screen visible" id="loginScreen" aria-labelledby="loginTitle">
+    <div class="auth-card">
+      <img src="logo.svg" class="auth-logo" alt="网页导航" />
+      <h1 id="loginTitle">进入我的导航</h1>
+      <p>请输入访问密码继续</p>
+      <form id="loginForm" autocomplete="on">
+        <label for="loginPassword">访问密码</label>
+        <input type="password" id="loginPassword" name="password" placeholder="请输入密码" autocomplete="current-password" required />
+        <div class="auth-message" id="authMessage" role="alert"></div>
+        <button class="btn-primary auth-submit" id="loginSubmitBtn" type="submit">进入导航</button>
+      </form>
+    </div>
+  </section>
+
+  <div class="app-shell" id="appShell">
+  <!-- 顶部栏 -->
+  <header class="header">
+    <div class="header-left">
+      <h1 class="logo">
+          <img src="logo.svg" class="logo-img" alt="Logo" />
+          我的导航
+        </h1>
+    </div>
+    <div class="header-center">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="searchInput" placeholder="搜索书签..." autocomplete="off" />
+        <button class="clear-search" id="clearSearch" title="清除">✕</button>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="sync-badge" id="syncBadge" title="服务器同步状态"></div>
+      <button class="btn-icon" id="addBookmarkBtn" title="添加书签">＋</button>
+      <button class="btn-icon" id="toggleThemeBtn" title="切换主题">🌙</button>
+      <button class="btn-icon" id="settingsBtn" title="设置">⚙️</button>
+    </div>
+  </header>
+
+  <!-- 分类标签栏 -->
+  <div class="tabs-wrapper">
+    <div class="tabs" id="tabs">
+      <!-- 动态生成 -->
+    </div>
+    <button class="btn-icon btn-view-mode" id="viewModeBtn" title="切换到星云模式">⬡</button>
+    <button class="btn-add-tab" id="addTabBtn" title="添加分类">＋ 新分类</button>
+  </div>
+
+  <!-- 主内容区 -->
+  <main class="main">
+    <div class="bookmarks-grid" id="bookmarksGrid">
+      <!-- 动态生成 -->
+    </div>
+    <div class="empty-state" id="emptyState" style="display:none">
+      <div class="empty-icon">📌</div>
+      <p>这里还没有书签</p>
+      <button class="btn-primary" id="addFirstBookmark">添加第一个书签</button>
+    </div>
+  </main>
+
+  <!-- ===== 添加/编辑书签 Modal ===== -->
+  <div class="modal-overlay" id="bookmarkModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modalTitle">添加书签</h2>
+        <button class="modal-close" id="closeBookmarkModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <label>网址 <span class="required">*</span></label>
+        <div class="url-input-row">
+          <input type="url" id="inputUrl" placeholder="https://example.com" />
+          <button class="btn-secondary" id="fetchInfoBtn">获取信息</button>
+        </div>
+
+        <label>标题 <span class="required">*</span></label>
+        <input type="text" id="inputTitle" placeholder="网站标题" />
+
+        <label>描述</label>
+        <input type="text" id="inputDesc" placeholder="简短描述（可选）" />
+
+        <label>分类</label>
+        <select id="inputCategory"></select>
+
+        <label>自定义缩略图（可选，留空自动获取）</label>
+        <div class="thumb-input-row">
+          <input type="url" id="inputThumb" placeholder="https://... 或上传本地图片" />
+          <button type="button" id="thumbUploadBtn" class="btn-secondary btn-sm" title="上传本地图片">📁 上传</button>
+          <input type="file" id="thumbUpload" accept="image/*" style="display:none" />
+        </div>
+
+        <div class="thumbnail-preview" id="thumbnailPreview" style="display:none">
+          <img id="previewImg" src="" alt="预览" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-danger" id="deleteBookmarkBtn" style="display:none">删除</button>
+        <div class="modal-footer-right">
+          <button class="btn-secondary" id="cancelBookmarkModal">取消</button>
+          <button class="btn-primary" id="saveBookmarkBtn">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 添加/编辑分类 Modal ===== -->
+  <div class="modal-overlay" id="tabModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="tabModalTitle">新建分类</h2>
+        <button class="modal-close" id="closeTabModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <label>分类名称 <span class="required">*</span></label>
+        <input type="text" id="inputTabName" placeholder="例如：工具、娱乐..." maxlength="12" />
+        <label style="margin-top:12px">图标（Emoji）</label>
+        <input type="text" id="inputTabIcon" placeholder="例如：🛠️" maxlength="4" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn-danger" id="deleteTabBtn" style="display:none">删除分类</button>
+        <div class="modal-footer-right">
+          <button class="btn-secondary" id="cancelTabModal">取消</button>
+          <button class="btn-primary" id="saveTabBtn">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 设置 Modal ===== -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>设置</h2>
+        <button class="modal-close" id="closeSettingsModal">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <div class="settings-row">
+          <label>缩略图模式</label>
+          <select id="thumbMode">
+            <option value="favicon">网站图标（直连目标站，无外部依赖）</option>
+            <option value="generated">彩色生成卡片（完全离线）</option>
+            <option value="none">纯文字</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <label>卡片列数</label>
+          <select id="columnCount">
+            <option value="auto">自适应（推荐）</option>
+            <option value="3">3列</option>
+            <option value="4">4列</option>
+            <option value="5">5列</option>
+            <option value="6">6列</option>
+          </select>
+        </div>
+        <hr />
+        <div class="settings-actions">
+          <button class="btn-secondary" id="exportBtn">📤 导出数据</button>
+          <button class="btn-secondary" id="importBtn">📥 导入数据</button>
+          <input type="file" id="importFile" accept=".json" style="display:none" />
+        </div>
+        <div class="settings-actions" style="margin-top:8px">
+          <button class="btn-danger" id="clearDataBtn">🗑️ 清空所有数据</button>
+        </div>
+        <div class="settings-actions" style="margin-top:8px">
+          <button class="btn-secondary" id="logoutBtn">退出登录</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div class="toast" id="toast"></div>
+
+  <!-- 右键菜单 -->
+  <div id="ctxMenu"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

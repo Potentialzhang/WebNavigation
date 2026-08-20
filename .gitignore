@@ -1,0 +1,8 @@
+__pycache__
+*.pyc
+data.json
+.env
+nav.env
+docker-data
+docker-backups
+*.tar.gz

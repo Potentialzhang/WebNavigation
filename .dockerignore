@@ -1,0 +1,14 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+data.json
+data/
+config/
+.docker/
+docker-data/
+docker-backups/
+*.tar.gz
+*.zip
+README.md
+nav.service
