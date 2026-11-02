@@ -2,10 +2,10 @@
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-IMAGE_NAME="web-nav:latest"
-CONTAINER_NAME="web-nav"
-HOST_PORT="5678"
-DEPLOY_DIR="${SCRIPT_DIR}/docker-data"
+IMAGE_NAME="${NAV_IMAGE:-web-nav:latest}"
+CONTAINER_NAME="${NAV_CONTAINER:-web-nav}"
+HOST_PORT="${NAV_HOST_PORT:-80}"
+DEPLOY_DIR="${NAV_DEPLOY_DIR:-${SCRIPT_DIR}/docker-data}"
 CONFIG_DIR="${DEPLOY_DIR}/config"
 DATA_DIR="${DEPLOY_DIR}/data"
 ENV_FILE="${CONFIG_DIR}/nav.env"
@@ -61,15 +61,36 @@ else
   echo "沿用已有配置：${ENV_FILE}"
 fi
 
+PREVIOUS_NAME="${CONTAINER_NAME}-previous-$(date +%s)"
+has_previous=0
+
+rollback() {
+  trap - ERR INT TERM
+  echo "部署失败，清理新容器并恢复旧容器。" >&2
+  docker rm --force "${CONTAINER_NAME}" >/dev/null 2>&1 || true
+  if [ "${has_previous}" -eq 1 ]; then
+    docker rename "${PREVIOUS_NAME}" "${CONTAINER_NAME}"
+    docker start "${CONTAINER_NAME}" >/dev/null
+  fi
+  exit 1
+}
+
 if docker container inspect "${CONTAINER_NAME}" >/dev/null 2>&1; then
-  echo "停止旧容器：${CONTAINER_NAME}"
-  docker rm --force "${CONTAINER_NAME}" >/dev/null
+  echo "保留旧容器以便失败回滚：${CONTAINER_NAME}"
+  docker rename "${CONTAINER_NAME}" "${PREVIOUS_NAME}"
+  has_previous=1
+fi
+trap rollback ERR INT TERM
+if [ "${has_previous}" -eq 1 ]; then
+  docker stop --timeout 15 "${PREVIOUS_NAME}" >/dev/null
 fi
 
 echo "启动容器：${CONTAINER_NAME}"
 docker run --detach \
   --name "${CONTAINER_NAME}" \
   --restart unless-stopped \
+  --log-opt max-size=10m \
+  --log-opt max-file=3 \
   --env-file "${ENV_FILE}" \
   --env NAV_DATA_DIR=/data \
   --publish "${HOST_PORT}:5678" \
@@ -78,8 +99,7 @@ docker run --detach \
 
 ready=0
 for _ in $(seq 1 30); do
-  if docker exec "${CONTAINER_NAME}" python -c \
-    "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5678/api/auth/status', timeout=1)" \
+  if docker exec "${CONTAINER_NAME}" python /app/container_entrypoint.py --check \
     >/dev/null 2>&1; then
     ready=1
     break
@@ -88,9 +108,14 @@ for _ in $(seq 1 30); do
 done
 
 if [ "${ready}" -ne 1 ]; then
-  echo "错误：容器已启动，但 API 在 30 秒内未就绪。最近日志：" >&2
+  echo "错误：容器未通过 HTTP 就绪检查。最近日志：" >&2
   docker logs --tail 50 "${CONTAINER_NAME}" >&2 || true
-  exit 1
+  rollback
+fi
+
+trap - ERR INT TERM
+if [ "${has_previous}" -eq 1 ]; then
+  docker rm "${PREVIOUS_NAME}" >/dev/null
 fi
 
 echo "部署完成：http://127.0.0.1:${HOST_PORT}"

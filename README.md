@@ -1,6 +1,6 @@
 # 网页导航
 
-一个轻量、无账户体系的个人网页导航站。前端和后端全部封装在同一个 Docker 容器中，宿主机只保留密码配置和持久化数据。
+一个轻量、无账户体系的个人网页导航站。Nginx、前端和 Python 后端封装在同一个 Docker 容器中，宿主机只保留密码配置和持久化数据。
 
 ## 功能介绍
 
@@ -17,7 +17,7 @@
 ## 部署前提
 
 - 已安装 Docker。
-- 服务器开放一个端口，默认是 `5678`。
+- 服务器开放一个端口，默认是 `80`（容器内部为 `5678`）。
 - 不需要安装 Nginx、systemd、Python 或其他运行时依赖。
 
 ## 一键部署
@@ -36,12 +36,12 @@ chmod +x docker-build.sh docker-deploy.sh docker-backup.sh
 2. 创建 `docker-data/data/` 数据目录；
 3. 首次运行时提示设置密码；
 4. 启动名为 `web-nav` 的容器；
-5. 等待 API 就绪后再返回成功。
+5. 等待完整 HTTP 链路就绪后再返回成功，启动失败时自动恢复旧容器。
 
 浏览器访问：
 
 ```text
-http://服务器IP:5678
+http://服务器IP
 ```
 
 如果不想交互输入密码，可以：
@@ -66,7 +66,13 @@ docker-data/
 
 `docker-deploy.sh` 不会覆盖已有的 `nav.env` 或 `data.json`。删除并重新构建镜像也不会影响这两个目录。
 
-默认容器端口为 `5678`，默认容器名为 `web-nav`。如果端口被占用，请修改 `docker-deploy.sh` 中的 `HOST_PORT`。
+默认容器端口为 `5678`，宿主机端口为 `80`，容器名为 `web-nav`。可以通过环境变量覆盖部署参数，例如：
+
+```bash
+NAV_HOST_PORT=8080 ./docker-deploy.sh
+```
+
+其他部署参数包括 `NAV_IMAGE`（默认 `web-nav:latest`）、`NAV_CONTAINER`（默认 `web-nav`）和 `NAV_DEPLOY_DIR`（配置和数据的父目录，默认项目内的 `docker-data`，请使用绝对路径）。
 
 如果之前使用旧版本部署脚本，请将旧的 `.docker/config`、`.docker/data` 分别复制到新的 `docker-data/config`、`docker-data/data`。
 
@@ -77,6 +83,7 @@ docker-data/
 ```bash
 docker ps --filter name=web-nav
 docker logs -f web-nav
+docker inspect --format '{{.State.Health.Status}}' web-nav
 ```
 
 重启容器：
@@ -130,6 +137,30 @@ NAV_SECRET_KEY=会话签名密钥
 ./docker-deploy.sh
 ```
 
+## 慢连接防护与故障恢复
+
+公网请求先进入容器内的 Nginx；Gunicorn 只监听 `127.0.0.1:5679`，避免不完整请求直接占用 Python 线程。
+
+- 请求头读取超时为 10 秒，请求体两次读取之间的超时为 10 秒。Nginx 完整缓冲请求体后再转发给后端，支持普通请求和分块上传。
+- 单次请求体上限为 64 MiB（包括图片和 JSON 导入），超过返回 HTTP 413；空闲 keep-alive 连接保留 5 秒。
+- `/healthz` 检查经过 Nginx、Gunicorn 和 Flask 的完整 HTTP 链路，不需要登录，也不返回业务数据。
+- 容器启动进程每隔 10 秒检查一次健康状态，每次最长等待 2 秒；连续失败 3 次或任一服务进程退出后，终止容器，由 `--restart unless-stopped` 自动重启。另有 Docker `HEALTHCHECK` 显示健康状态；健康状态本身不会触发 Docker 重启。
+- 保留单个 Gunicorn worker 和 4 个线程，确保现有进程内 JSON 写锁仍然有效。仅调整 Gunicorn 的 `timeout` 不能可靠限制线程内的客户端读取等待。
+- 部署脚本将容器日志限制为每份 10 MiB、最多 3 份，并保留旧容器直至新版本通过 HTTP 就绪检查。
+
+调整连接超时或上传上限时修改 `nginx.conf` 并重新构建镜像。直接执行 `python server.py` 仅适合本地开发，不包含上述容器防护。
+
+## 回归测试
+
+测试仅需要宿主机的 Docker 和 Python 3 标准库，会创建隔离容器及临时数据目录，不访问生产数据：
+
+```bash
+./docker-build.sh
+python3 -m unittest discover -s tests -v
+```
+
+可以用 `NAV_TEST_IMAGE=web-nav:其他标签` 指定待测镜像。测试包含登录与 CSRF、大图片书签读写、上传大小限制、32 个慢连接并发下的响应与超时关闭、部署失败回滚，以及冻结后端后的容器自动恢复，运行约一分钟。
+
 ## 直接运行镜像
 
 一般不需要手动执行。如果需要手动启动，必须挂载数据目录并提供配置文件：
@@ -140,7 +171,7 @@ docker run -d \
   --restart unless-stopped \
   --env-file ./docker-data/config/nav.env \
   --env NAV_DATA_DIR=/data \
-  --publish 5678:5678 \
+  --publish 80:5678 \
   --volume "$(pwd)/docker-data/data:/data" \
   web-nav:latest
 ```

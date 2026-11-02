@@ -160,6 +160,11 @@ def logout():
 
 # ─── 前端静态文件（与 API 一起由同一个容器提供）──────────────
 
+@app.route('/healthz')
+def health():
+    return jsonify({'ok': True})
+
+
 @app.route('/')
 def index():
     return send_from_directory(BASE_DIR, 'index.html')
